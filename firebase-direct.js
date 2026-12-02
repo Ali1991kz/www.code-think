@@ -90,6 +90,13 @@
  async function getDoc(name,tx){
   try{return await fs(name,undefined,'GET');}catch(e){if(e.status===404)return null;throw e;}
  }
+ async function getOwnOptionalDoc(table,id,filters){
+  // An absent document cannot satisfy resource.data.__ownerId in read rules.
+  // A bounded owner-filtered query safely returns an empty result instead.
+  const name=path(table,id),clauses=[['__ownerId',profile.id],...filters].map(([field,value])=>({fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:val(value)}}));
+  const rows=await fs(`${root}/schools/${identity.schoolId}:runQuery`,{structuredQuery:{from:[{collectionId:table}],where:{compositeFilter:{op:'AND',filters:clauses}},limit:1}});
+  return rows.find(row=>row.document?.name===name)?.document||null;
+ }
  async function current(){
   await token();let d=await getDoc(`${root}/identities/${session.uid}`);if(!d){await finishLoginHandoff();d=await getDoc(`${root}/identities/${session.uid}`);}if(!d)throw Error('Аккаунт платформада дайындалмаған. Мұғалімге хабарласыңыз. / Аккаунт не подготовлен. Обратитесь к учителю.');
   identity=decode(d);const p=await getDoc(path('Users',identity.userId));if(!p)throw Error('Аккаунт табылмады. / Аккаунт не найден.');profileDocument=p;profile=decode(p);
@@ -459,7 +466,7 @@
   if(!at||at.userId!==profile.id||at.status!=='in_progress')throw Error('Жұмыс қолжетімсіз. / Работа недоступна.');
   const assignmentDoc=await getDoc(path('Assignments',at.assignmentId)),assignment=assignmentDoc&&decode(assignmentDoc);if(!assignment||assignment.status!=='published')throw Error('Тапсырма жабық. / Задание закрыто.');
   const eName=path('LearningEvidence',id+':INK'),sName=path('TaskSteps',id+'__INK__5');
-  const [task,memberDoc,tested,old,stepDoc]=await Promise.all([getDoc(path('Tasks',assignment.taskId)),getDoc(path('ClassStudents',profile.id)),getDoc(path('TaskSteps',id+'__TH__5')),getDoc(eName),getDoc(sName)]);
+  const [task,memberDoc,tested,old,stepDoc]=await Promise.all([getDoc(path('Tasks',assignment.taskId)),getDoc(path('ClassStudents',profile.id)),getDoc(path('TaskSteps',id+'__TH__5')),getOwnOptionalDoc('LearningEvidence',id+':INK',[['id',id+':INK']]),getOwnOptionalDoc('TaskSteps',id+'__INK__5',[['attemptId',id],['stepCode','INK'],['modelVersion',5]])]);
   if(!task||!memberDoc||decode(memberDoc).classId!==assignment.classId||String(decode(task).grade)!==String(profile.grade))throw Error('Есеп қолжетімсіз. / Задача недоступна.');
   if(!tested||!String(decode(tested).response||'').trim())throw Error('Алдымен кодты орындап, тексеруді сақта. / Сначала выполни код и сохрани проверку.');
   const taskData=decode(task),sourceKey=taskData.sourceKey||window.CT_CONTENT.tasks.find(x=>x.kk.title===taskData.title)?.sourceKey;let details={};try{details=JSON.parse(old?decode(old).detailsJson:'{}');}catch{}

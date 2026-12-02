@@ -71,7 +71,7 @@ for(const file of ['firebase-direct.js','new-project/firebase-direct.js']){
 test('registration entry points use the correct project and never store form credentials',()=>{
  for(const prefix of ['', 'new-project/']){
   const page=fs.readFileSync(path.join(root,prefix+'register.html'),'utf8'),login=fs.readFileSync(path.join(root,prefix+'platform.js'),'utf8');
-  assert.ok(page.includes(`src="${prefix}config.js"`));assert.ok(page.includes(`src="${prefix}firebase-direct.js?v=12.11.0"`));assert.ok(page.includes('type="email"'));assert.ok(login.includes(`href="${prefix}register.html"`));
+  assert.ok(page.includes(`src="${prefix}config.js"`));assert.ok(page.includes(`src="${prefix}firebase-direct.js?v=12.11.1"`));assert.ok(page.includes('type="email"'));assert.ok(login.includes(`href="${prefix}register.html"`));
  }
  const ui=fs.readFileSync(path.join(root,'teacher-register.js'),'utf8');assert.ok(!/setItem\([^\n]*(password|confirm)/.test(ui));
 });

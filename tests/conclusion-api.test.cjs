@@ -1,6 +1,11 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),{school}=require('./helpers/mission-api.cjs');
 for(const file of ['firebase-direct.js','new-project/firebase-direct.js']){
+ test(file+': an untouched conclusion saves its first answer before an INK step exists',async()=>{
+  const f=school(file);f.db.delete('LearningEvidence/work:INK');f.db.delete('TaskSteps/work__INK__5');const p=f.client('s1');
+  let r=await p.api.call('saveConclusionQuiz',{attemptId:'work',question:0,choice:0});assert.equal(r.results.complete,false);assert.equal(f.db.has('TaskSteps/work__INK__5'),false);
+  r=await p.api.call('saveConclusionQuiz',{attemptId:'work',question:1,choice:1});assert.equal(r.results.complete,true);assert.ok(f.db.get('TaskSteps/work__INK__5').response);assert.ok(f.reads.includes('LearningEvidence/?bounded'));
+ });
  test(file+': quiz saves first/latest choices and prior mission with bounded document reads; no task score, code or XP changes',async()=>{
   const f=school(file),p=f.client('s1');f.seed('LearningEvidence/work:INK',{id:'work:INK',userId:'s1',__ownerId:'s1',attemptId:'work',kind:'stage',step:'INK',detailsJson:JSON.stringify({fields:['prior mission','prior explanation'],mission:{version:1,marker:'keep'}})});f.seed('TaskSteps/work__INK__5',{attemptId:'work',stepCode:'INK',modelVersion:5,response:'old mission',score:2,feedback:'teacher feedback'});
   const before=JSON.stringify(f.db.get('TaskAttempts/work'));let r=await p.api.call('saveConclusionQuiz',{attemptId:'work',question:0,choice:0});assert.equal(r.results.complete,false);assert.equal(f.db.get('TaskSteps/work__INK__5').response,'old mission');r=await p.api.call('saveConclusionQuiz',{attemptId:'work',question:1,choice:1});assert.equal(r.results.complete,true);assert.equal(r.results.firstCorrect,0);
