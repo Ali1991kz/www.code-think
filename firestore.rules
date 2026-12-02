@@ -38,11 +38,19 @@ service cloud.firestore {
   }
   function previous(s,id,c){return c == 'C' || (c == 'OD' && stage(s,id,'C')) || (c == 'E' && stage(s,id,'OD')) || (c == 'TH' && stage(s,id,'E')) || (c == 'INK' && stage(s,id,'TH'));}
 
-  // Only the Firebase project owner can approve teachers in the Console (IAM).
-  // A browser can never approve itself or write this collection.
+  // A verified real email may open its own teacher workspace only. An existing
+  // pupil identity cannot be promoted. Legacy IAM-approved teachers still work.
   match /teacherAccess/{authUid} {
    allow get: if signed() && request.auth.uid == authUid;
-   allow list, create, update, delete: if false;
+   allow create: if signed() && request.auth.uid == authUid
+    && request.auth.token.email_verified == true
+    && request.auth.token.email is string
+    && !request.auth.token.email.matches('.*@code-think[.]invalid')
+    && !exists(/databases/$(database)/documents/identities/$(authUid))
+    && request.resource.data.enabled == true
+    && request.resource.data.registration == 'self-service'
+    && request.resource.data.keys().hasOnly(['enabled','registration','__createdAt','__updatedAt']) && created();
+   allow list, update, delete: if false;
   }
   // Only the IAM-configured site owner can maintain the pupil login directory.
   // It contains an opaque Auth alias, never names, passwords or learning data.
@@ -79,7 +87,7 @@ service cloud.firestore {
    function validRoute(){
     let d=request.resource.data;
     let u=getAfter(/databases/$(database)/documents/schools/$(d.schoolId)/Users/$(d.userId)).data;
-    return signed() && owner(d.schoolId) && request.auth.uid == get(/databases/$(database)/documents/platformConfig/auth).data.directoryOwnerUid
+    return signed() && owner(d.schoolId)
      && d.keys().hasOnly(['version','schoolId','userId','authLogin','__createdAt','__updatedAt'])
      && hash.matches('[a-f0-9]{64}') && d.version == 1 && d.authLogin.matches('s[78]-[a-f0-9]{14}')
      && u.id == d.userId && u.role == 'student' && u.loginHash == hash && u.authLogin == d.authLogin && meta();

@@ -490,10 +490,6 @@
   try{const d=await request(storeBase+root+'/loginRoutes/'+await loginHash(canonical),undefined,null,'GET');const row=decode(d);if(!/^s[78]-[a-f0-9]{14}$/.test(row.authLogin||''))throw Error('Кіру байланысы жарамсыз. / Некорректная запись входа.');return row.authLogin;}
   catch(e){if(e.status===404)return canonical;throw e;}
  }
- async function assertDirectoryOwner(){
-  const d=await getDoc(root+'/platformConfig/auth');
-  if(!d||decode(d).directoryOwnerUid!==profile.id)throw Error('Логинді сақтайтын баптау әлі қосылмаған. Жоба әкімшісіне хабарласыңыз. / Сохранение логина ещё не настроено. Обратитесь к администратору проекта.');
- }
  async function loginRouteWrite(u,a){
   const hash=await loginHash(u.login),name=root+'/loginRoutes/'+hash,old=await getDoc(name);
   if(old&&(decode(old).schoolId!==identity.schoolId||decode(old).userId!==u.id))throw Error('Логин басқа аккаунтпен байланысқан. / Логин связан с другим аккаунтом.');
@@ -555,7 +551,7 @@
   const state=await load(['Users','Classes','ClassStudents','Assignments','Tasks']),core=window.CT_CORE.create(state.tables,profile),credentials=[];
   const users=ids.map(id=>state.tables.Users.find(u=>u.id===id&&u.role==='student'));if(users.some(x=>!x))throw Error('Оқушы табылмады. / Ученик не найден.');
   const replacements=[];
-  if(p.operation==='reset'){await requireVault();await assertDirectoryOwner();}
+  if(p.operation==='reset'){await requireVault();requireTeacher();}
   for(const u of users){
    const dest=core.data.Users.find(x=>x.id===u.id);core.dirty.add('Users');
    if(u.deletedAt&&p.operation!=='restore')throw Error('Алдымен өшірілген оқушыны қалпына келтіріңіз. / Сначала восстановите удалённого ученика.');
@@ -685,6 +681,54 @@
   const name=path('Users',profile.id),old=await getDoc(name),obj=decode(old);obj.mustChangePassword=false;
   await commit([documentWrite(name,clean('Users',obj,{}),old)]);clear();return {changed:true,loginAgain:true};
  }
+ // Public onboarding is separate from the legacy administrator setup flow.
+ // Firestore independently enforces verification, self ownership and no pupil promotion.
+ async function finishTeacherRegistration(p={}){
+  const lookup=await auth('lookup',{idToken:await token()}),account=lookup.users?.[0];
+  if(!account||account.localId!==session.uid)throw Error('Қайта тіркелу бетіне кіріңіз. / Откройте регистрацию снова.');
+  const sid=account.localId,email=norm(account.email);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.endsWith('@code-think.invalid'))throw Error('Мұғалімге жеке email қажет. / Учителю нужен личный email.');
+  const existing=await getDoc(`${root}/identities/${sid}`);
+  if(existing){
+   const who=decode(existing);
+   if(who.schoolId!==sid||who.userId!==sid)throw Error('Бұл оқушы аккаунты. Мұғалімге басқа email таңдаңыз. / Это аккаунт ученика. Используйте другой email.');
+   await current();if(profile.role!=='teacher')throw Error('Мұғалім аккаунты қажет. / Нужен аккаунт учителя.');
+   clear();return {registered:true,exists:true,email};
+  }
+  if(account.emailVerified!==true){
+   if(p.sendVerification)await auth('sendOobCode',{requestType:'VERIFY_EMAIL',idToken:await token()});
+   return {needsVerification:true,email};
+  }
+  const name=String(p.name||'').trim();
+  if(!name||name.length>150)throw Error('Аты-жөніңізді енгізіңіз (150 таңбаға дейін). / Введите имя (до 150 символов).');
+  // Verification happened in another tab. Refresh the signed claim before Rules checks.
+  session.expiresAt=0;await token();
+  identity={schoolId:sid,userId:sid};profile=null;profileDocument=null;readCache.clear();
+  const approval=await getDoc(`${root}/teacherAccess/${sid}`);
+  if(approval&&decode(approval).enabled!==true)throw Error('Аккаунт қолжетімсіз. Әкімшіге хабарласыңыз. / Аккаунт отключён. Обратитесь к администратору.');
+  if(!approval)await commit([documentWrite(`${root}/teacherAccess/${sid}`,{enabled:true,registration:'self-service'},null)]);
+  const u={id:sid,authUid:sid,login:email,name,role:'teacher',active:true,mustChangePassword:false,grade:'',className:'',createdAt:new Date().toISOString(),lastLoginAt:''};
+  const writes=[documentWrite(path('Users',sid,sid),{...u,__ownerId:sid},null),documentWrite(`${root}/identities/${sid}`,{schoolId:sid,userId:sid},null)];
+  for(const task of window.CT_CORE.taskSeed){
+   writes.push(documentWrite(path('Tasks',task.id,sid),{...task,createdAt:new Date().toISOString()},null));
+   const examples=window.CT_ERROR_PASSPORT_EXAMPLES?.[task.sourceKey];
+   if(!Array.isArray(examples)||!examples.length)throw Error('Тексеру мысалдары жүктелмеген. Бетті жаңартыңыз. / Обновите страницу: примеры проверки не загружены.');
+   // Reuse published reference I/O only. Never copy another teacher's private solutions.
+   writes.push(documentWrite(path('TaskChecks',task.sourceKey,sid),{sourceKey:task.sourceKey,sampleInput:examples[0].input,expected:examples[0].expected,extraTests:examples.slice(1)},null));
+  }
+  await commit(writes);clear();return {registered:true,email};
+ }
+ async function registerTeacher(p){
+  const name=String(p.name||'').trim(),email=norm(p.login),pw=String(p.password||'');
+  if(!name||name.length>150)throw Error('Аты-жөніңізді енгізіңіз (150 таңбаға дейін). / Введите имя (до 150 символов).');
+  if(email.length>64||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.endsWith('@code-think.invalid'))throw Error('Өзіңіз кіре алатын email-ды енгізіңіз. / Введите доступный вам email.');
+  if(pw.length<12||pw.length>128)throw Error('Құпиясөз 12–128 таңба. / Пароль: 12–128 символов.');
+  clear();let result;
+  try{result=await auth('signUp',{email,password:pw,returnSecureToken:true});}
+  catch(e){if(e.message!=='EMAIL_EXISTS')throw e;result=await auth('signInWithPassword',{email,password:pw,returnSecureToken:true});}
+  storeSession(result);
+  return finishTeacherRegistration({name,sendVerification:true});
+ }
  async function setupTeacher(p){
   if(!String(p.name||'').trim())throw Error('Аты-жөніңізді енгізіңіз. / Введите имя.');
   const login=norm(p.login);
@@ -775,6 +819,9 @@
   if(!project||!key)throw Error('Firebase config.js баптауларын толтырыңыз. / Заполните Firebase config.js.');
   if(action==='ping')return {version:'12.2.3',backend:'firebase-direct',plan:'Spark',customStudentLogins:true};
   if(action==='logout'){clear();return {loggedOut:true};}
+  if(action==='registerTeacher')return registerTeacher(p);
+  if(action==='finishTeacherRegistration')return finishTeacherRegistration(p);
+  if(action==='resendTeacherVerification')return finishTeacherRegistration({...p,sendVerification:true});
   if(action==='setupTeacher'){const r=await setupTeacher(p);if(!r.needsApproval&&profile?.role==='teacher')await vault.unlock(profile,String(p.password));return r;}
   if(action==='login'){
    vault.lock();const authLogin=await resolveLogin(p.login);const r=await auth('signInWithPassword',{email:alias(authLogin),password:String(p.password||''),returnSecureToken:true});storeSession(r);

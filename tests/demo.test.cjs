@@ -13,7 +13,7 @@ test('demo entry has no real adapter/config and denies Firebase endpoints via CS
  assert.ok(srcs.some(s=>s.startsWith('demo-config.js')));assert.ok(srcs.some(s=>s.startsWith('demo-adapter.js')));
  assert.ok(!srcs.some(s=>/^(?:new-project\/)?(?:config|firebase-direct)\.js/.test(s)));
  assert.match(html,/connect-src 'self' https:\/\/cdn\.jsdelivr\.net;/);assert.doesNotMatch(html,/googleapis\.com|firebaseapp\.com|apiKey/);
- for(const f of ['index.html','new-project/index.html'])assert.match(read(f),/platform.js\?v=12.10.0/);
+ for(const f of ['index.html','new-project/index.html'])assert.match(read(f),/platform.js\?v=12.11.0/);
  for(const f of ['platform.js','new-project/platform.js'])assert.match(read(f),/href="demo.html"/);
 });
 test('pupil local save, reload, teacher review, grading and corrections have no transport',async()=>{

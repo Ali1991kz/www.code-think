@@ -1,5 +1,14 @@
 # CODE THINK 12.10.0
 
+## Teacher self-registration (12.11.0)
+
+Teachers can open `register.html` from the teacher login panel, verify their
+own email, and create a private workspace without administrator approval.
+Each Auth UID owns its own classes, pupils and learning records. New workspaces
+receive 31 tasks and the existing public reference I/O checks. Legacy teachers
+keep their accounts. Deploy the updated Firestore Rules as well as the static
+site. See [registration and deployment](UPDATE_12_11_0_KK.md).
+
 ## Teacher monitoring (12.9.0)
 
 Teachers can compare baseline and final diagnostics, inspect class and individual progress, filter by class/pupil/status, review task difficulty summaries, and export the current view to CSV. All analysis uses the existing in-memory workspace: opening, filtering, detail views and export add no Firebase requests or writes. Explicit Refresh uses the existing workspace read. Missing grades remain unassessed; averages use only the same pupils with both valid grades. See [usage and definitions](UPDATE_12_9_0_KK.md).

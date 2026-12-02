@@ -6,8 +6,10 @@ This entry point uses code-think-new, reuses the platform assets and gives the
 copy separate Auth sessions, temporary-password vault keys, UI sessions and drafts.
 
 Firebase Authentication Email/Password, Firestore Rules and the 7 indexes must
-be configured in the new project. Setup: new-project/setup.html. Teacher rights
-still require owner approval in teacherAccess/<new Auth UID> (enabled: true).
+be configured in the new project. Teacher registration: new-project/register.html.
+After the updated Firestore Rules are deployed to code-think-new, verified email
+registration opens a private workspace without owner approval. Legacy setup is
+still available at new-project/setup.html for existing teacher materials.
 
 Existing pupils, passwords, learning records, grades and private teacher materials
 have not been migrated. They require a separate authorized export/import.
