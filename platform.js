@@ -2,6 +2,7 @@
   'use strict';
   const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const content=window.CT_CONTENT, config=window.CODE_THINK_CONFIG||{};
+  const demoSample=config.demo?window.CT_DEMO_SAMPLE:null;
   const localStorage=config.demo?window.CT_DEMO_STORAGE:globalThis.localStorage, sessionStorage=config.demo?window.CT_DEMO_STORAGE:globalThis.sessionStorage;
   let lang=localStorage.getItem('ct-language')==='ru'?'ru':'kk', theme=localStorage.getItem('ct-theme')||'light';
   let token=sessionStorage.getItem('ct11-token')||'', user=null, page='home', role='student', busy=false;
@@ -20,6 +21,11 @@
   const active=()=>workspace.assignments.find(x=>x.id===activeId)||(workspace.history||[]).find(x=>x.id===activeId);
   function capture(){document.querySelectorAll('[data-draft]').forEach(el=>{if(el.type==='radio'){if(el.checked)drafts.set(el.dataset.draft,el.value);}else drafts.set(el.dataset.draft,el.value);});}
   const val=(key,fallback='')=>drafts.has(key)?drafts.get(key):fallback;
+  const sampleFor=at=>demoSample&&user?.id===demoSample.pupilId&&at?.id===demoSample.attemptId?demoSample:null;
+  function samplePrediction(at,key){
+   const sample=sampleFor(at);
+   return sample&&val(key+':code',at.code||'').trimEnd()===sample.code.trimEnd()&&val(key+':input',at.inputData||'').trimEnd()===sample.input?sample.prediction:'';
+  }
   function area(key,value='',classes='',placeholder=''){return `<textarea data-draft="${esc(key)}" class="${classes}" placeholder="${esc(placeholder)}">${esc(val(key,value))}</textarea>`;}
   function input(key,value='',type='text',extra=''){const names={profileLoginPassword:t('Логинді өзгертуге қазіргі пароль','Текущий пароль для смены логина'),profileCurrentPassword:t('Қазіргі пароль','Текущий пароль'),profileNewPassword:t('Жаңа пароль','Новый пароль'),profileRepeatPassword:t('Жаңа парольді қайтала','Повтори новый пароль'),loginPassword:t('Құпиясөз','Пароль'),currentPassword:t('Қазіргі уақытша құпиясөз','Текущий временный пароль'),newPassword:t('Жаңа құпиясөз','Новый пароль'),repeatPassword:t('Жаңа құпиясөзді қайталаңыз','Повторите новый пароль'),vaultPassword:t('Мұғалімнің қазіргі паролі','Текущий пароль учителя')};const field=`<input type="${type}" data-draft="${esc(key)}" value="${esc(val(key,value))}" ${type==='password'?`aria-label="${esc(names[key]||t('Құпиясөз','Пароль'))}"`:''} ${extra}>`;return type==='password'?`<span class="password-control" data-password-shell>${field}${eyeButton()}</span>`:field;}
   const action=(id,label,cls='',data='')=>`<button type="button" data-do="${id}" class="${cls}" ${data}>${label}</button>`;
@@ -203,12 +209,12 @@
   codePanel=function(at,info,locked=false,prefix='task'){let html=oldPanel(at,info,locked,prefix);
     if(prefix==='task'&&!locked&&String(at.pedagogyVersion)==='9'){
       const r=latestRun(at.id)||ped.evidence.filter(x=>x.attemptId===at.id&&x.kind==='run'&&pd(x).completed).at(-1),d=pd(r),key='task:'+at.id;
-      html=html.replace('<div class="row">',`<label class="field">${t('Орындамай тұрып: осы кіріс үшін қандай нәтиже күтесің?','До запуска: какой результат ожидаешь при этом вводе?')}${area(key+':prediction')}</label><div class="row">`);
+       html=html.replace('<div class="row">',`<label class="field">${t('Орындамай тұрып: осы кіріс үшін қандай нәтиже күтесің?','До запуска: какой результат ожидаешь при этом вводе?')}${area(key+':prediction',samplePrediction(at,key))}</label><div class="row">`);
       if(r)html+=`<div class="card reflection-card" data-reflection-id="${r.id}"><p data-stale-note class="note" hidden>${t("Код не кіріс өзгерген. Бұл — алдыңғы орындаудың жазбасы. Жаңа болжам жазып, қайта орында.","Код или ввод изменён. Это запись предыдущего запуска. Сделай новый прогноз и выполни код.")}</p><h3>${t('Болжамды нәтижемен салыстыр','Сравни прогноз с результатом')}</h3><p>${t('Сақталған болжам','Сохранённый прогноз')}: ${esc(d.prediction)}</p><pre class="console">${esc(d.output)}</pre><label class="field">${t('Қайсысы сәйкес келді, қайсысы өзгерді?','Что совпало, а что отличалось?')}${area('compare:'+r.id,d.comparison||'')}</label><label class="field">${t('Кодтың нақты жолына сүйеніп себебін түсіндір.','Объясни причину, ссылаясь на конкретную строку кода.')}${area('explain:'+r.id,d.explanation||'')}</label>${action('save-reflection',t('Салыстыруды сақтау','Сохранить сравнение'),'',`data-id="${r.id}"`)}</div>`;
     }return html;
   };
   async function predictedRun(prefix,mode){const c=codingContext(prefix);if(prefix==='correction'||String(active().attempt.pedagogyVersion)!=='9'||active().attempt.status!=='in_progress'){await runCodeOriginal(prefix);return c;}
-    const prediction=val(c.key+':prediction').trim();if(!prediction)throw Error(t('Алдымен болжам жаз.','Сначала запиши прогноз.'));
+     const prediction=val(c.key+':prediction',samplePrediction(active().attempt,c.key)).trim();if(!prediction)throw Error(t('Алдымен болжам жаз.','Сначала запиши прогноз.'));
     const record=await api('startPrediction',{attemptId:c.id,code:c.code,input:c.input,prediction,mode:liveStates.get(c.key)?.usedLive?'live-assisted:'+mode:mode,hints:hintLevels.get(c.key)||0});
     const result=await execute(c.code,c.input);drafts.set(c.key+':output',result.output);await saveCode(active().attempt);
     await api('completePrediction',{id:record.id,phase:'result',output:result.output});ped=await api('pedagogyWorkspace');drafts.delete(c.key+':prediction');return c;
@@ -362,7 +368,7 @@
       const controls=document.createElement('div');controls.className='live-preview-controls';controls.innerHTML=`<label class="live-toggle"><input type="checkbox" data-live-toggle ${liveEnabled?'checked':''}>${t('Тікелей көрініс','Прямой предпросмотр')}</label><span data-live-status role="status"></span><small>${t('Бұл — оқу көмегі. Жұмысты бағалауға жіберу бөлек орындалады.','Это учебная помощь. Отправка работы на оценку выполняется отдельно.')}</small><div data-live-inputs></div>`;
       intro.after(controls);liveInputs(box,state);
       const batchField=box.querySelector('[data-draft$=":input"]'),label=batchField?.closest('label');
-      if(label){const details=document.createElement('details');details.className='live-batch-input';details.innerHTML=`<summary>${t('Кірісті жолдармен енгізу (қосымша)','Ввести строки данных (дополнительно)')}</summary>`;label.before(details);details.append(label);}
+      if(label){const details=document.createElement('details');details.className='live-batch-input';details.open=prefix==='task'&&!!sampleFor(active()?.attempt);details.innerHTML=`<summary>${t('Кірісті жолдармен енгізу (қосымша)','Ввести строки данных (дополнительно)')}</summary>`;label.before(details);details.append(label);}
       if(state.lastCode!==context.code||state.lastInput!==context.input||!inlineTraces.has(key))scheduleLive(prefix);
       else{liveMessage(box,liveEnabled?t('Тікелей көрініс қосулы.','Предпросмотр включён.'):t('Автоматты режим өшірулі.','Автоматический режим выключен.'));if(state.lastResult&&!inlineTraces.get(key)?.formal){const message=liveResultMessage(state.lastResult);box.inlineView.message(message);liveMessage(box,message);}}
     });
@@ -404,7 +410,23 @@
   $('themeButton').onclick=()=>{if(busy)return;capture();theme=theme==='light'?'dark':'light';localStorage.setItem('ct-theme',theme);render();};
   $('logoutButton').onclick=()=>transact(async()=>{if(page==='task')await saveTask();if(page==='diagnostic')await saveDiagnostic();await api('logout');runtime?.terminate();token='';user=null;sessionStorage.removeItem('ct11-token');drafts.clear();credentials=[];selected.clear();mine={};workspace={assignments:[]};corrections={items:[],history:[]};checkResults.clear();page='home';});
   document.querySelector('.brand').onclick=e=>{e.preventDefault();if(busy)return;transact(async()=>{if(page==='task')await saveTask();if(page==='diagnostic')await saveDiagnostic();page='home';teacherTab='overview';});};
-  async function boot(){render();if(token){$('app').innerHTML=`<div class="loading">${t('Кабинет жүктелуде…','Кабинет загружается…')}</div>`;try{const restored=await api('sessionUser');user=restored.user;if(!user.mustChangePassword)await refresh();}catch(e){token='';user=null;sessionStorage.removeItem('ct11-token');toast(e.message,true);}render();}}
+  async function boot(){
+   render();if(!token)return;
+   $('app').innerHTML=`<div class="loading">${t('Кабинет жүктелуде…','Кабинет загружается…')}</div>`;
+   let prepared=false;
+   try{
+    const restored=await api('sessionUser');user=restored.user;
+    if(!user.mustChangePassword){await refresh();prepared=openPreparedDemo();}
+   }catch(e){token='';user=null;sessionStorage.removeItem('ct11-token');toast(e.message,true);}
+   render();
+   if(prepared)$('app').querySelector('[data-do="blocks-open"]')?.closest('article')?.scrollIntoView({block:'start'});
+  }
+  function openPreparedDemo(){
+   if(!demoSample||user?.id!==demoSample.pupilId||new URLSearchParams(location.search).get('view')==='tasks')return;
+   const assignment=workspace.assignments.find(a=>a.id===demoSample.assignmentId);
+   if(!sampleFor(assignment?.attempt)||assignment.attempt.status!=='in_progress'||assignment.archived)return;
+   activeId=assignment.id;page='task';step=2;return true;
+  }
   // 11.1: durable, account-scoped drafts, explicit readiness and visible assessment.
   let draftOwner='',draftTimer=null,dirtyDrafts=new Set(),restoredDraft=false,backupPreview=null;
   const draftAllowed=k=>/^(ev:|step:|task:|diag:|cor:|correction:|probe:|compare:|explain:|grade:|feedback:|comment:|cor-grade:|cor-feedback:|probe-score:|probe-feedback:)/.test(k);
@@ -870,6 +892,7 @@
   actions['blocks-open']=async b=>{
    capture();const prefix=b.dataset.prefix,c=blockContext(prefix);
    await window.CT_BLOCKS.open({project:config.firebase?.projectId||'code-think',userId:user.id,context:c.context,lang,title:c.title,scenario:c.scenario,
+    initialWorkspace:prefix==='task'?sampleFor(active()?.attempt)?.workspace:undefined,
     readCurrentCode:()=>blockContext(prefix).code,
     onApply:(code,expected)=>applyBlockCode(prefix,c.context,code,expected),
     onClose:()=>document.querySelector(`[data-do="blocks-open"][data-prefix="${prefix}"]`)?.focus()});

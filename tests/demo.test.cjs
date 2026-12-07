@@ -5,16 +5,40 @@ function demo(search='',saved=new Map()){
  const production=new Map([['ct11-token','REAL_SESSION'],['ct11-token:code-think-new','OTHER_SESSION'],['ct11-drafts:real-pupil','REAL_DRAFT']]);
  const storage={getItem:k=>saved.get(k)||production.get(k)||null,setItem:(k,v)=>{assert.ok(k.startsWith('ct-demo:v1:'));saved.set(k,String(v));},removeItem:k=>{assert.ok(k.startsWith('ct-demo:v1:'));saved.delete(k);}};
  const w={sessionStorage:storage},network=()=>{throw Error('NETWORK FORBIDDEN');},ctx=vm.createContext({window:w,location:{search},URLSearchParams,crypto,fetch:network,XMLHttpRequest:network,WebSocket:network,navigator:{sendBeacon:network}});
- for(const f of ['demo-config.js','content.js','pedagogy.js','learning-core.js','conclusion-bank.js','conclusion-engine.js','mission-bank.js','mission-engine.js','demo-adapter.js'])vm.runInContext(read(f),ctx,{filename:f});
- return {api:w.CT_FIREBASE,store:saved,production};
+ for(const f of ['demo-config.js','content.js','pedagogy.js','learning-core.js','conclusion-bank.js','conclusion-engine.js','mission-bank.js','mission-engine.js','demo-example.js','demo-adapter.js'])vm.runInContext(read(f),ctx,{filename:f});
+ return {api:w.CT_FIREBASE,store:saved,production,sample:w.CT_DEMO_SAMPLE};
 }
 test('demo entry has no real adapter/config and denies Firebase endpoints via CSP',()=>{
  const html=read('demo.html'),srcs=[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m=>m[1]);
  assert.ok(srcs.some(s=>s.startsWith('demo-config.js')));assert.ok(srcs.some(s=>s.startsWith('demo-adapter.js')));
+ assert.ok(srcs.findIndex(s=>s.startsWith('demo-example.js'))>=0);
+ assert.ok(srcs.findIndex(s=>s.startsWith('demo-example.js'))<srcs.findIndex(s=>s.startsWith('demo-adapter.js')));
  assert.ok(!srcs.some(s=>/^(?:new-project\/)?(?:config|firebase-direct)\.js/.test(s)));
  assert.match(html,/connect-src 'self' https:\/\/cdn\.jsdelivr\.net;/);assert.doesNotMatch(html,/googleapis\.com|firebaseapp\.com|apiKey/);
  for(const f of ['index.html','new-project/index.html'])assert.match(read(f),/platform.js\?v=12.11.0/);
  for(const f of ['platform.js','new-project/platform.js'])assert.match(read(f),/href="demo.html"/);
+});
+test('a fresh demo visitor has matching Blockly code, input and prediction before running',async()=>{
+ const d=demo(),example=d.sample;
+ const {workspace}=await d.api.call('schoolWorkspace');
+ const {attempt}=workspace.assignments.find(a=>a.id===example.assignmentId);
+ assert.equal(attempt.id,example.attemptId);
+ assert.equal(attempt.code,example.code);
+ assert.equal(attempt.inputData,example.input);
+ assert.equal(attempt.output,'');
+ const ctx=vm.createContext({console,setTimeout,clearTimeout});vm.runInContext('window=globalThis',ctx);
+ for(const f of ['vendor/blockly/blockly_compressed.js','vendor/blockly/blocks_compressed.js','vendor/blockly/python_compressed.js','vendor/blockly/msg/en.js','block-model.js'])vm.runInContext(read(f),ctx,{filename:f});
+ const blockly=ctx.Blockly,generator=ctx.python.pythonGenerator,model=ctx.CT_BLOCK_MODEL,blocks=new blockly.Workspace();
+ model.install(blockly,generator,'kk');
+ try{
+  blockly.serialization.workspaces.load(example.workspace,blocks);
+  const report=model.generate(blocks,generator,'kk');
+  assert.equal(report.issues.length,0);
+  assert.equal(report.code,example.code);
+ }finally{blocks.dispose();}
+ const values=example.input.split('\n').map(Number),total=values.reduce((a,b)=>a+b,0);
+ assert.equal(values.length,7);
+ assert.equal(example.prediction,`Жалпы: ${total.toFixed(2)}\nОрташа: ${(total/7).toFixed(2)}`);
 });
 test('pupil local save, reload, teacher review, grading and corrections have no transport',async()=>{
  const d=demo();assert.equal((await d.api.call('sessionUser')).user.id,'demo-pupil-0');

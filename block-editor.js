@@ -36,6 +36,7 @@
    c.ws=B.inject(q('[data-block-canvas]'),{toolbox:model.toolbox(lang),horizontalLayout:matchMedia('(max-width:850px)').matches,toolboxPosition:'start',renderer:'zelos',media:assetBase.href+'media/',sounds:false,trashcan:true,maxBlocks:model.limit,oneBasedIndex:false,zoom:{controls:true,wheel:true,startScale:.85,maxScale:1.5,minScale:.45,scaleSpeed:1.1},move:{scrollbars:true,drag:true,wheel:true},grid:{spacing:24,length:2,colour:'#d1deeb',snap:true}});
    let raw=null;try{raw=localStorage.getItem(key);}catch{}
    if(raw){try{B.serialization.workspaces.load(model.parse(B,raw).workspace,c.ws);q('[data-block-storage]').textContent=s.loaded;}catch{c.ws.clear();c.corrupt=raw;q('[data-block-storage]').textContent=s.corrupt;}}
+   else if(options.initialWorkspace)B.serialization.workspaces.load(options.initialWorkspace,c.ws);
    function update(save=false){
     if(current!==c)return;
     try{

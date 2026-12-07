@@ -4,7 +4,7 @@
  const store=window.CT_DEMO_STORAGE,copy=x=>JSON.parse(JSON.stringify(x));
  const params=new URLSearchParams(location.search),role=params.get('role')==='teacher'?'teacher':'student',pupilId=params.get('pupil')==='1'?'demo-pupil-1':'demo-pupil-0';
  const now=()=>new Date().toISOString();
- const sampleCode='expenses = []\nfor i in range(7):\n    expense = float(input())\n    expenses.append(expense)\ntotal = sum(expenses)\naverage = total / 7\nprint(f"Жалпы: {total:.2f}")\nprint(f"Орташа: {average:.2f}")';
+ const sample=window.CT_DEMO_SAMPLE;
  function seed(){
   const teacher={id:'demo-teacher',name:'Демо мұғалім',login:'demo_teacher',role:'teacher',active:true,grade:'',className:''};
   const pupils=['Айдана · демо','Арман · демо'].map((name,i)=>({id:'demo-pupil-'+i,name,login:'demo_pupil_'+i,role:'student',grade:'8',className:'8А · ДЕМО',active:true,mustChangePassword:false}));
@@ -13,14 +13,14 @@
    // Synthetic comparison example, not a measured classroom outcome.
    tables.Attempts.push({id:'demo-pupil-1-final',userId:'demo-pupil-1',grade:'8',status:'graded',attemptType:'final',totalScore:18,teacherComment:'Демонстрациялық қорытынды нәтиже. Нақты оқушы өлшемі емес.'});
    for(const [i,p]of pupils.entries()){
-   const id='demo-work-'+i,code=i?sampleCode.replace('total / 7','total / 6'):sampleCode;
-   tables.TaskAttempts.push({id,assignmentId:'demo-guide-05',userId:p.id,status:i?'submitted':'in_progress',pedagogyVersion:9,code,inputData:'100\n200\n300\n400\n0\n200\n200',output:i?'Жалпы: 1400.00\nОрташа: 233.33':'',submittedAt:i?now():'',score:'',teacherComment:''});
+   const id='demo-work-'+i,code=i?sample.code.replace('total / 7','total / 6'):sample.code;
+   tables.TaskAttempts.push({id,assignmentId:sample.assignmentId,userId:p.id,status:i?'submitted':'in_progress',pedagogyVersion:9,code,inputData:sample.input,output:i?'Жалпы: 1400.00\nОрташа: 233.33':'',submittedAt:i?now():'',score:'',teacherComment:''});
    const fields={C:['Жеті күннің шығыны теңгемен берілген.','Жалпы және орташа шығынды табамын.'],OD:['Кіріс: 7 нақты сан. Шығыс: жалпы және орташа шығын.','Мәндерді тізімге жинап, қосындыны 7-ге бөлемін.'],E:['Кодты жоспар бойынша жаздым.','Цикл жеті шығынды оқиды.'],TH:['Жалпы: 1400.00; Орташа: 200.00.','Орташа шығынды күн санына бөлу арқылы тексердім.'],INK:['Қосынды барлық шығынды біріктіреді.','Басқа күн саны болса, цикл мен бөлгіш бірге өзгереді.']};
    for(const step of (i?['C','OD','E','TH','INK']:['C','OD'])){
     tables.TaskSteps.push({attemptId:id,stepCode:step,modelVersion:5,response:fields[step].join('\n'),score:'',feedback:''});
     tables.LearningEvidence.push({id:id+':'+step,userId:p.id,attemptId:id,kind:'stage',step,detailsJson:JSON.stringify({fields:fields[step]})});
    }
-   if(i)tables.LearningEvidence.push({id:id+':run',userId:p.id,attemptId:id,kind:'run',step:'TH',detailsJson:JSON.stringify({code,input:tables.TaskAttempts[i].inputData,prediction:'Жалпы: 1400.00\nОрташа: 200.00',output:tables.TaskAttempts[i].output,completed:true,comparison:'Орташа мән болжамға сәйкес келмеді.',explanation:'Бөлгішті тексеру қажет.'})});
+   if(i)tables.LearningEvidence.push({id:id+':run',userId:p.id,attemptId:id,kind:'run',step:'TH',detailsJson:JSON.stringify({code,input:sample.input,prediction:sample.prediction,output:tables.TaskAttempts[i].output,completed:true,comparison:'Орташа мән болжамға сәйкес келмеді.',explanation:'Бөлгішті тексеру қажет.'})});
   }
   return tables;
  }
