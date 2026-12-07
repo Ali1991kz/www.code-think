@@ -422,7 +422,9 @@
    if(prepared)$('app').querySelector('[data-do="blocks-open"]')?.closest('article')?.scrollIntoView({block:'start'});
   }
   function openPreparedDemo(){
-   if(!demoSample||user?.id!==demoSample.pupilId||new URLSearchParams(location.search).get('view')==='tasks')return;
+   if(!demoSample||new URLSearchParams(location.search).get('view')==='tasks')return;
+   if(user?.id==='demo-pupil-diagnostic'){page='diagnostics';return;}
+   if(user?.id!==demoSample.pupilId)return;
    const assignment=workspace.assignments.find(a=>a.id===demoSample.assignmentId);
    if(!sampleFor(assignment?.attempt)||assignment.attempt.status!=='in_progress'||assignment.archived)return;
    activeId=assignment.id;page='task';step=2;return true;
@@ -956,7 +958,7 @@
   if(config.demo){
     const demoSaveStatus=setSaveStatus;setSaveStatus=function(message){demoSaveStatus(message);const el=$('saveState');if(el&&!busy)el.textContent=t('Демо өзгерістері осы бетте ғана сақталады. Firebase қолданылмайды.','Изменения демо сохраняются только в этой вкладке. Firebase не используется.');};
     page='tasks';
-    const demoRender=render;render=function(){demoRender();if(user){$('logoutButton').hidden=true;if(user.role==='student'&&page==='tasks')$('app').insertAdjacentHTML('afterbegin',`<section class="card"><h2>${t('Демоны осы есептен баста','Начни демо с этой задачи')}</h2><p>${t('Түсін және Жоспарла үлгі ретінде толтырылған. «Апталық шығынды есептеу» есебін ашып, Кодта және тексер бөліміне өт. Кодты өзгертіп, визуализацияны, қазақша түсіндірмені және блоктарды сына.','Пойми и Спланируй заполнены как образец. Открой задачу «Недельные расходы» и перейди к коду и проверке. Измени код, попробуй визуализацию, объяснение и блоки.')}</p>${action('open-task',t('Апталық шығынды есептеу →','Недельные расходы →'),'primary','data-id="demo-guide-05"')}</section>`);}};
+    const demoRender=render;render=function(){demoRender();if(user){$('logoutButton').hidden=true;if(user.id===demoSample?.pupilId&&page==='tasks')$('app').insertAdjacentHTML('afterbegin',`<section class="card"><h2>${t('Демоны осы есептен баста','Начни демо с этой задачи')}</h2><p>${t('Түсін және Жоспарла үлгі ретінде толтырылған. «Апталық шығынды есептеу» есебін ашып, Кодта және тексер бөліміне өт. Кодты өзгертіп, визуализацияны, қазақша түсіндірмені және блоктарды сына.','Пойми и Спланируй заполнены как образец. Открой задачу «Недельные расходы» и перейди к коду и проверке. Измени код, попробуй визуализацию, объяснение и блоки.')}</p>${action('open-task',t('Апталық шығынды есептеу →','Недельные расходы →'),'primary','data-id="demo-guide-05"')}</section>`);}};
   }
   boot();
 })();

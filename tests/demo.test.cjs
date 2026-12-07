@@ -5,14 +5,15 @@ function demo(search='',saved=new Map()){
  const production=new Map([['ct11-token','REAL_SESSION'],['ct11-token:code-think-new','OTHER_SESSION'],['ct11-drafts:real-pupil','REAL_DRAFT']]);
  const storage={getItem:k=>saved.get(k)||production.get(k)||null,setItem:(k,v)=>{assert.ok(k.startsWith('ct-demo:v1:'));saved.set(k,String(v));},removeItem:k=>{assert.ok(k.startsWith('ct-demo:v1:'));saved.delete(k);}};
  const w={sessionStorage:storage},network=()=>{throw Error('NETWORK FORBIDDEN');},ctx=vm.createContext({window:w,location:{search},URLSearchParams,crypto,fetch:network,XMLHttpRequest:network,WebSocket:network,navigator:{sendBeacon:network}});
- for(const f of ['demo-config.js','content.js','pedagogy.js','learning-core.js','conclusion-bank.js','conclusion-engine.js','mission-bank.js','mission-engine.js','demo-example.js','demo-adapter.js'])vm.runInContext(read(f),ctx,{filename:f});
- return {api:w.CT_FIREBASE,store:saved,production,sample:w.CT_DEMO_SAMPLE};
+ for(const f of ['demo-config.js','content.js','pedagogy.js','learning-core.js','profile-engine.js','conclusion-bank.js','conclusion-engine.js','mission-bank.js','mission-engine.js','olympiad-bank.js','olympiad-model.js','debug-lab-model.js','ranking-model.js','demo-example.js','demo-learning.js','demo-adapter.js'])vm.runInContext(read(f),ctx,{filename:f});
+ return {api:w.CT_FIREBASE,store:saved,production,sample:w.CT_DEMO_SAMPLE,olympiad:w.CT_OLYMPIAD_BANK,lab:w.CT_DEBUG_LAB_MODEL.bank};
 }
 test('demo entry has no real adapter/config and denies Firebase endpoints via CSP',()=>{
  const html=read('demo.html'),srcs=[...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m=>m[1]);
  assert.ok(srcs.some(s=>s.startsWith('demo-config.js')));assert.ok(srcs.some(s=>s.startsWith('demo-adapter.js')));
  assert.ok(srcs.findIndex(s=>s.startsWith('demo-example.js'))>=0);
- assert.ok(srcs.findIndex(s=>s.startsWith('demo-example.js'))<srcs.findIndex(s=>s.startsWith('demo-adapter.js')));
+ assert.ok(srcs.findIndex(s=>s.startsWith('demo-example.js'))<srcs.findIndex(s=>s.startsWith('demo-learning.js')));
+ assert.ok(srcs.findIndex(s=>s.startsWith('demo-learning.js'))<srcs.findIndex(s=>s.startsWith('demo-adapter.js')));
  assert.ok(!srcs.some(s=>/^(?:new-project\/)?(?:config|firebase-direct)\.js/.test(s)));
  assert.match(html,/connect-src 'self' https:\/\/cdn\.jsdelivr\.net;/);assert.doesNotMatch(html,/googleapis\.com|firebaseapp\.com|apiKey/);
  for(const f of ['index.html','new-project/index.html'])assert.match(read(f),/platform.js\?v=12.11.0/);
@@ -69,7 +70,7 @@ test('demo example checking is real sample comparison and not unconditional succ
 test('demo monitoring contains one synthetic graded pair and keeps another pupil unpaired',async()=>{
  const teacher=demo('?role=teacher'),ws=await teacher.api.call('schoolWorkspace');
  const M=require('../monitoring.js'),r=M.build({dashboard:ws.dashboard,workspace:ws.teacherWS,timings:ws.timings});
- assert.equal(r.summary.students,2);assert.equal(r.summary.paired,1);assert.equal(r.summary.delta,3);
+ assert.equal(r.summary.students,4);assert.equal(r.summary.paired,1);assert.equal(r.summary.delta,3);
  assert.equal(r.rows.find(r=>r.user.id==='demo-pupil-0').final.score,null);
  assert.match(ws.dashboard.attempts.find(a=>a.attemptType==='final').teacherComment,/Демонстрациялық/);
 });
@@ -81,4 +82,48 @@ test('demo conclusion quiz gives feedback, persists first/latest selections on r
  r=await demo('',d.store).api.call('saveConclusionQuiz',{attemptId:'demo-work-0',question:1,choice:0});assert.equal(r.results.complete,true);assert.equal(r.results.firstCorrect,1);assert.equal(r.results.latestCorrect,2);
  const review=await demo('?role=teacher',d.store).api.call('teacherReviewWorkspace',{attemptId:'demo-work-0'}),details=JSON.parse(review.evidence.find(x=>x.step==='INK').detailsJson);assert.equal(details.quiz.firstAnswers[0],0);assert.equal(details.quiz.answers[0],2);assert.equal(review.attempt.score,'');assert.match(review.steps.find(x=>x.stepCode==='INK').response,/700/);
  await assert.rejects(d.api.call('saveConclusionQuiz',{attemptId:'demo-work-1',question:0,choice:0}));
+});
+
+test('both grade catalogs are complete and a visitor can finish the baseline and open the final diagnostic',async()=>{
+ const d=demo('?grade=7');
+ const grade7=(await d.api.call('schoolWorkspace')).workspace.assignments;
+ assert.equal(grade7.length,19);assert.ok(grade7.every(a=>a.task.grade==='7'));
+ const grade8=(await demo('',d.store).api.call('schoolWorkspace')).workspace.assignments;
+ assert.equal(grade8.length,12);assert.ok(grade8.every(a=>a.task.grade==='8'));
+ const fresh=demo('?pupil=diagnostic',d.store).api;
+ await assert.rejects(fresh.call('startAttempt',{attemptType:'final'}),/бастапқы диагностиканы/);
+ const {id:attemptId}=await fresh.call('startAttempt',{attemptType:'baseline'});
+ for(let taskIndex=0;taskIndex<7;taskIndex++)await fresh.call('saveAnswer',{attemptId,taskIndex,answer:'Үлгі жауап'});
+ assert.equal((await fresh.call('submitAttempt',{attemptId})).answerCount,7);
+ assert.equal((await fresh.call('startAttempt',{attemptType:'final'})).attemptType,'final');
+});
+
+test('transfer, lab work, olympiad and class ranking use only local demo learners',async()=>{
+ const d=demo('?grade=7'),api=d.api;
+ const teacher=()=>demo('?role=teacher',d.store).api;
+ const assignment=(await api.call('schoolWorkspace')).workspace.assignments.find(a=>a.attempt?.status==='graded');
+ const probe=await api.call('startTransfer',{attemptId:assignment.attempt.id});
+ await api.call('saveTransfer',{id:probe.id,answer:'print(7)',reason:'Деректерді қостым.',help:'Көмек алмадым.',submit:true});
+ assert.equal((await teacher().call('pedagogyWorkspace')).probes.find(x=>x.id===probe.id).status,'submitted');
+ const rank=await api.call('rankingWorkspace');
+ assert.deepEqual(Array.from(rank.classes,c=>c.id),['demo-class-7']);assert.ok(rank.rows.some(r=>r.userId==='demo-pupil-7'));
+ assert.ok(rank.rows.every(r=>r.classId==='demo-class-7'));
+
+ const lab=d.lab.find(t=>t.grade==='7');
+ const work=await api.call('saveDebugLabWork',{labId:lab.id,inputData:lab.example});
+ assert.equal(work.status,'draft');
+ const reviewLab=await teacher().call('debugLabWorkspace');
+ assert.ok(reviewLab.users.some(u=>u.id===work.userId));assert.equal(reviewLab.work[0].id,work.id);
+ assert.equal((await demo('',d.store).api.call('debugLabWorkspace')).work.length,0);
+
+ const task=d.olympiad[0],code='print(1)';
+ assert.equal((await api.call('olympiadWorkspace')).allowed,true);
+ const olymp=await api.call('saveOlympiadWork',{taskId:task.id,code,submit:true,verdict:'accepted',passed:task.tests.length});
+ assert.equal(olymp.solved,true);
+ const check={workId:olymp.id,code,verdict:'accepted',passed:task.tests.length};
+ await assert.rejects(teacher().call('reviewOlympiadWork',{...check,expectedUpdatedAt:'stale'}),/Жұмыс өзгерді/);
+ const confirmed=await teacher().call('reviewOlympiadWork',{...check,expectedUpdatedAt:olymp.__updatedAt});
+ assert.equal(confirmed.verdict,'accepted');
+ await teacher().call('setOlympiadAccess',{userId:olymp.userId,mode:'manual',allowed:false});
+ assert.equal((await demo('?grade=7',d.store).api.call('olympiadWorkspace')).allowed,false);
 });

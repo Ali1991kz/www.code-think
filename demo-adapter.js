@@ -2,7 +2,9 @@
 (()=>{
  'use strict';
  const store=window.CT_DEMO_STORAGE,copy=x=>JSON.parse(JSON.stringify(x));
- const params=new URLSearchParams(location.search),role=params.get('role')==='teacher'?'teacher':'student',pupilId=params.get('pupil')==='1'?'demo-pupil-1':'demo-pupil-0';
+ const params=new URLSearchParams(location.search),role=params.get('role')==='teacher'?'teacher':'student';
+ const mode=params.get('pupil');
+ const pupilId=mode==='1'?'demo-pupil-1':mode==='diagnostic'?'demo-pupil-diagnostic':params.get('grade')==='7'?'demo-pupil-7':'demo-pupil-0';
  const now=()=>new Date().toISOString();
  const sample=window.CT_DEMO_SAMPLE;
  function seed(){
@@ -26,10 +28,13 @@
  }
  let tables;try{tables=JSON.parse(store.getItem('tables')||'null');}catch{}
  if(!tables||!tables.Users?.some(x=>x.id==='demo-teacher'))tables=seed();
+ const learning=window.CT_DEMO_LEARNING;
+ learning.initialize(tables);
  const user=()=>tables.Users.find(x=>x.id===(role==='teacher'?'demo-teacher':pupilId));
  const persist=()=>store.setItem('tables',JSON.stringify(tables));
  const blocked=()=>{throw Error('Бұл әрекет демода өшірулі. Нақты аккаунт қажет емес. / Это действие отключено в демо. Реальный аккаунт не требуется.');};
- const allowed=new Set(['me','teacherDashboard','teacherWorkspace','studentWorkspace','pedagogyWorkspace','correctionWorkspace','saveDiagnosticProfile','startAttempt','saveAnswer','submitAttempt','recordEvent','saveMethodStep','startTaskAttempt','saveTaskStep','saveTaskCode','submitTask','gradeTask','gradeAttempt','releaseCorrections','submitCorrection','gradeCorrection','saveLearningEvidence','startPrediction','completePrediction','startTransfer','saveTransfer','gradeTransfer','savePedagogyReview','setFinalDiagnosticOpen','getTaskTests','checkTaskOutputs']);
+ const allowed=new Set(['me','teacherDashboard','teacherWorkspace','studentWorkspace','pedagogyWorkspace','correctionWorkspace','saveDiagnosticProfile','startAttempt','saveAnswer','submitAttempt','recordEvent','saveMethodStep','startTaskAttempt','saveTaskStep','saveTaskCode','submitTask','createClass','createTask','createAssignment','bulkCommentAttempts','bulkGradeAttempts','gradeTask','gradeAttempt','releaseCorrections','submitCorrection','gradeCorrection','saveLearningEvidence','startPrediction','completePrediction','startTransfer','saveTransfer','gradeTransfer','savePedagogyReview','setFinalDiagnosticOpen','getTaskTests','checkTaskOutputs']);
+ const practice={rankingWorkspace:learning.ranking,debugLabWorkspace:learning.debugWorkspace,saveDebugLabWork:learning.saveDebugWork,olympiadWorkspace:learning.olympiadWorkspace,setOlympiadAccess:learning.setOlympiadAccess,saveOlympiadWork:learning.saveOlympiadWork,reviewOlympiadWork:learning.reviewOlympiadWork};
  const materials=window.CT_CONTENT.tasks.filter(t=>t.learningSpec?.sample).map(t=>({sourceKey:t.sourceKey,sampleInput:t.learningSpec.sample.input,expected:t.learningSpec.sample.output}));
  function coreRun(action,p={}){const core=window.CT_CORE.create(tables,user(),p,materials),result=core.run(action,p);tables=core.data;return result;}
  function review(p){if(role!=='teacher')return blocked();const attempt=tables.TaskAttempts.find(x=>x.id===p.attemptId);if(!attempt)throw Error('Демо жұмыс табылмады.');const assignment=tables.Assignments.find(x=>x.id===attempt.assignmentId);return {attempt,assignment,task:tables.Tasks.find(x=>x.id===assignment.taskId),student:tables.Users.find(x=>x.id===attempt.userId),steps:(tables.TaskSteps||[]).filter(x=>x.attemptId===attempt.id),evidence:(tables.LearningEvidence||[]).filter(x=>x.attemptId===attempt.id),corrections:(tables.Corrections||[]).filter(x=>x.sourceId===attempt.id)};}
@@ -46,16 +51,14 @@
  }
  function dispatch(action,p){
   if(action==='sessionUser')return {user:user()};
-  if(action==='schoolWorkspace'){const common={ped:coreRun('pedagogyWorkspace'),corrections:coreRun('correctionWorkspace'),timings:tables.DemoTimings||[]};return role==='teacher'?{...common,dashboard:coreRun('teacherDashboard'),teacherWS:coreRun('teacherWorkspace'),teacherProfile:{user:user(),preferences:tables.DemoProfiles?.teacher||{}},purgeJobs:[]}:{...common,mine:coreRun('me'),workspace:coreRun('studentWorkspace'),studentProfile:tables.DemoProfiles?.student||{avatar:'robot'}};}
+  if(action==='schoolWorkspace'){const common={ped:coreRun('pedagogyWorkspace'),corrections:coreRun('correctionWorkspace'),timings:tables.DemoTimings||[]};return role==='teacher'?{...common,dashboard:coreRun('teacherDashboard'),teacherWS:coreRun('teacherWorkspace'),teacherProfile:{user:user(),preferences:tables.DemoProfiles?.teacher||{}},purgeJobs:[]}:{...common,mine:coreRun('me'),workspace:coreRun('studentWorkspace'),studentProfile:tables.DemoProfiles?.[pupilId]||(pupilId==='demo-pupil-0'&&tables.DemoProfiles?.student)||{avatar:'robot'}};}
   if(action==='teacherReviewWorkspace')return review(p);
   if(action==='saveConclusionMission')return mission(p);
   if(action==='saveConclusionQuiz')return quiz(p);
   if(action==='recordTaskTime'){const id=user().id+':'+p.attemptId+':'+p.phase;tables.DemoTimings||=[];let r=tables.DemoTimings.find(x=>x.id===id);if(!r){r={id,userId:user().id,attemptId:p.attemptId,phase:p.phase,totalSeconds:0};tables.DemoTimings.push(r);}if(r.lastPulse!==p.pulseId){r.totalSeconds+=Math.max(0,Math.min(3600,Number(p.seconds)||0));r.lastPulse=p.pulseId;}return r;}
-  if(action==='saveStudentProfile'){tables.DemoProfiles||={};return tables.DemoProfiles.student={avatar:p.avatar,goalText:String(p.goalText||'').slice(0,300),weeklyTarget:p.weeklyTarget};}
-  if(action==='saveTeacherProfile'){tables.DemoProfiles||={};tables.DemoProfiles.teacher={subject:p.subject,bio:p.bio,avatar:p.avatar};user().name=String(p.name||'Демо мұғалім').slice(0,150);return {user:user(),preferences:tables.DemoProfiles.teacher};}
-  if(action==='rankingWorkspace')return {rows:[],classes:tables.Classes,serverNow:now()};
-  if(action==='debugLabWorkspace')return {allowed:true,work:[]};
-  if(action==='olympiadWorkspace')return {allowed:false,completed:0,total:12,work:[]};
+  if(action==='saveStudentProfile'){if(role!=='student')return blocked();tables.DemoProfiles||={};return tables.DemoProfiles[pupilId]={avatar:p.avatar,goalText:String(p.goalText||'').slice(0,300),weeklyTarget:p.weeklyTarget};}
+  if(action==='saveTeacherProfile'){if(role!=='teacher')return blocked();tables.DemoProfiles||={};tables.DemoProfiles.teacher={subject:p.subject,bio:p.bio,avatar:p.avatar};user().name=String(p.name||'Демо мұғалім').slice(0,150);return {user:user(),preferences:tables.DemoProfiles.teacher};}
+  if(Object.hasOwn(practice,action))return practice[action](tables,user(),p);
   if(allowed.has(action))return coreRun(action,p);
   return blocked();
  }
